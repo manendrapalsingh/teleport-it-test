@@ -1,0 +1,28 @@
+
+
+services:
+  optimizer:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - 8080:8080
+    environment:
+      - PORT=${PORT:-8080}
+      - MAX_PAYLOAD_SIZE=${MAX_PAYLOAD_SIZE:-10}
+      - CACHE_TTL=${CACHE_TTL:-10m}
+      - CACHE_CLEANUP_INTERVAL=${CACHE_CLEANUP_INTERVAL:-5m}
+      - LOG_LEVEL=${LOG_LEVEL:-debug}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+    networks:
+      - optimizer-network
+
+networks:
+  optimizer-network:
+    driver: bridge

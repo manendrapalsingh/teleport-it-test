@@ -14,6 +14,7 @@ import (
 	"teleport-it/internal/api"
 	"teleport-it/internal/services/cache"
 	"teleport-it/internal/services/logger"
+	"teleport-it/internal/utils"
 )
 
 func main() {
@@ -28,10 +29,12 @@ func main() {
 		logger.Warn("Cache initialization warning", zap.Error(err))
 	}
 
+	maxPayloadSize := utils.GetMaxPayloadSize(logger)
+
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/api/v1/load-optimizer/optimize", func(w http.ResponseWriter, r *http.Request) {
-		api.OptimizerHandler(w, r, logger)
+		api.OptimizerHandler(w, r, logger, maxPayloadSize)
 	})
 
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {

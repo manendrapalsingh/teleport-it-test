@@ -10,14 +10,14 @@ import (
 	"go.uber.org/zap"
 )
 
-func OptimizerHandler(w http.ResponseWriter, r *http.Request, log *zap.Logger) {
+func OptimizerHandler(w http.ResponseWriter, r *http.Request, log *zap.Logger, maxPayloadSize int64) {
 
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	if r.ContentLength > utils.GetMaxPayloadSize(log) {
+	if r.ContentLength > maxPayloadSize {
 		http.Error(w, "Payload too large", http.StatusRequestEntityTooLarge)
 		return
 	}

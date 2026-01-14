@@ -31,7 +31,7 @@ func GenerateCacheKey(truckID string, orders []model.Order, log *zap.Logger) str
 }
 
 func SetCache(key string, value []byte, ttl time.Duration, log *zap.Logger) error {
-	log.Debug("Setting the optimization result in cache for the truck", zap.String("truck_id", key))
+	log.Debug("Setting the optimization result in cache for the key", zap.String("key", key))
 	Cache.Set(key, value, ttl)
 	return nil
 }
@@ -39,9 +39,9 @@ func SetCache(key string, value []byte, ttl time.Duration, log *zap.Logger) erro
 func GetCache(key string, log *zap.Logger) ([]byte, error) {
 	value, found := Cache.Get(key)
 	if !found {
-		log.Debug("Cache not found for the truck", zap.String("truck_id", key))
+		log.Debug("Cache not found for the key", zap.String("key", key))
 		return nil, errors.New("cache not found")
 	}
-	log.Debug("Cache found for the truck", zap.String("truck_id", key))
+	log.Debug("Cache found for the key", zap.String("key", key))
 	return value.([]byte), nil
 }

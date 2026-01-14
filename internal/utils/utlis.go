@@ -68,27 +68,27 @@ func hasTimeConflict(orders []model.Order, log *zap.Logger) bool {
 
 	windows := make([]orderWindow, 0, len(orders))
 
-	for idx, order := range orders {
+	// for idx, order := range orders {
 
-		pickupDate, err1 := time.Parse("2006-01-02", order.PickupDate)
-		deliveryDate, err2 := time.Parse("2006-01-02", order.DeliveryDate)
+	// 	pickupDate, err1 := time.Parse("2006-01-02", order.PickupDate)
+	// 	deliveryDate, err2 := time.Parse("2006-01-02", order.DeliveryDate)
 
-		if err1 != nil || err2 != nil {
-			log.Error("Invalid date format", zap.Error(err1), zap.Error(err2))
-			return true
-		}
+	// 	if err1 != nil || err2 != nil {
+	// 		log.Error("Invalid date format", zap.Error(err1), zap.Error(err2))
+	// 		return true
+	// 	}
 
-		if pickupDate.After(deliveryDate) {
-			log.Debug("Order pickup date is after delivery date", zap.String("order_id", order.ID), zap.String("pickup_date", order.PickupDate), zap.String("delivery_date", order.DeliveryDate))
-			return true
-		}
+	// 	if pickupDate.After(deliveryDate) {
+	// 		log.Debug("Order pickup date is after delivery date", zap.String("order_id", order.ID), zap.String("pickup_date", order.PickupDate), zap.String("delivery_date", order.DeliveryDate))
+	// 		return true
+	// 	}
 
-		windows = append(windows, orderWindow{
-			pickup:   pickupDate,
-			delivery: deliveryDate,
-			orderIdx: idx,
-		})
-	}
+	// 	windows = append(windows, orderWindow{
+	// 		pickup:   pickupDate,
+	// 		delivery: deliveryDate,
+	// 		orderIdx: idx,
+	// 	})
+	// }
 
 	sort.Slice(windows, func(i, j int) bool {
 		return windows[i].pickup.Before(windows[j].pickup)
