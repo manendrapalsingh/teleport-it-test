@@ -2,15 +2,27 @@ package optimizer
 
 import (
 	"encoding/json"
+	"math/bits"
 	"teleport-it/internal/model"
 	"teleport-it/internal/services/cache"
-	"teleport-it/internal/utils"
 	"time"
 
 	"go.uber.org/zap"
 )
 
-var TestOptimizeOrders = optimize
+// var TestOptimizeOrders = optimize
+
+type maskState struct {
+	weight           int64
+	volume           int64
+	payout           int64
+	valid            bool
+	origin           string
+	dest             string
+	hazmat           bool
+	latestPickup     time.Time
+	earliestDelivery time.Time
+}
 
 func optimize(truck model.Truck, orders []model.Order, log *zap.Logger) model.Response {
 	n := len(orders)
@@ -63,20 +75,87 @@ func optimize(truck model.Truck, orders []model.Order, log *zap.Logger) model.Re
 	bestPayout := int64(0)
 	bestMask := 0
 
+	state := make([]maskState, maxMask)
+	state[0].valid = true
+
 	for mask := 1; mask < maxMask; mask++ {
 
-		selectedOrders := getOrderFromMask(mask, preOrders)
+		lsb := mask & -mask
 
-		if utils.AreCompatible(selectedOrders, log) && utils.ValidateCapacity(truck, selectedOrders) {
-			payout := calculatePayout(selectedOrders)
-			if payout > bestPayout {
-				bestPayout = payout
-				bestMask = mask
+		orderIdx := bits.TrailingZeros(uint(lsb))
+
+		prev := mask ^ lsb
+
+		if !state[prev].valid {
+			continue
+		}
+		prevState := state[prev]
+		order := preOrders[orderIdx]
+
+		newState := prevState
+
+		if prev == 0 {
+			newState.weight = order.Weight
+			newState.volume = order.Volume
+			newState.payout = order.Payout
+			newState.origin = order.Origin
+			newState.dest = order.Destination
+			newState.hazmat = order.IsHazmat
+			newState.latestPickup = order.Pickup
+			newState.earliestDelivery = order.Delivery
+
+			if newState.weight > truck.MaxWeightLbs || newState.volume > truck.MaxVolumeCuft {
+				continue
 			}
+
+			if order.Pickup.After(order.Delivery) {
+				continue
+			}
+			newState.valid = true
+		} else {
+
+			if prevState.origin != order.Origin || prevState.dest != order.Destination || prevState.hazmat != order.IsHazmat {
+				continue
+			}
+
+			newState.weight = prevState.weight + order.Weight
+			newState.volume = prevState.volume + order.Volume
+			newState.payout = prevState.payout + order.Payout
+
+			if newState.weight > truck.MaxWeightLbs || newState.volume > truck.MaxVolumeCuft {
+				continue
+			}
+
+			if order.Pickup.After(prevState.latestPickup) {
+				newState.latestPickup = order.Pickup
+			} else {
+				newState.latestPickup = prevState.latestPickup
+			}
+
+			if order.Delivery.Before(prevState.earliestDelivery) {
+				newState.earliestDelivery = order.Delivery
+			} else {
+				newState.earliestDelivery = prevState.earliestDelivery
+			}
+
+			if newState.latestPickup.After(newState.earliestDelivery) {
+				continue
+			}
+
+			if order.Pickup.After(order.Delivery) {
+				continue
+			}
+			newState.valid = true
+		}
+
+		state[mask] = newState
+
+		if newState.valid && newState.payout > bestPayout {
+			bestPayout = newState.payout
+			bestMask = mask
 		}
 
 	}
-
 	if bestMask == 0 {
 		log.Debug("No valid combination found for truck", zap.String("truck_id", truck.ID))
 		return model.Response{

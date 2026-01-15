@@ -1,1 +1,36 @@
+# Environment files
 .env
+
+# Build artifacts
+server
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Test files
+test.test
+*.test
+coverage.out
+coverage.html
+*.coverprofile
+
+# Go workspace file
+go.work
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+*.log
