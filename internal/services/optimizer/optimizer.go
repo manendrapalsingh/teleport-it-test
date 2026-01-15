@@ -5,9 +5,12 @@ import (
 	"teleport-it/internal/model"
 	"teleport-it/internal/services/cache"
 	"teleport-it/internal/utils"
+	"time"
 
 	"go.uber.org/zap"
 )
+
+var TestOptimizeOrders = optimize
 
 func optimize(truck model.Truck, orders []model.Order, log *zap.Logger) model.Response {
 	n := len(orders)
@@ -27,13 +30,42 @@ func optimize(truck model.Truck, orders []model.Order, log *zap.Logger) model.Re
 		log.Debug("Too many orders to optimize for truck", zap.String("truck_id", truck.ID), zap.Int("order_count", n))
 	}
 
+	preOrders := make([]model.PreOptimizedOrder, n)
+	for i, o := range orders {
+		pickup, err1 := time.Parse("2006-01-02", o.PickupDate)
+		delivery, err2 := time.Parse("2006-01-02", o.DeliveryDate)
+		if err1 != nil || err2 != nil {
+			log.Error("Invalid date format", zap.Error(err1), zap.Error(err2))
+			return model.Response{
+				TruckID:           truck.ID,
+				SelectedOrdersIDs: []string{},
+				TotalPayoutCents:  0,
+				TotalWeightLbs:    0,
+				TotalVolumeCuft:   0,
+			}
+
+		}
+
+		preOrders[i] = model.PreOptimizedOrder{
+			Payout:      o.PayoutCents,
+			Weight:      o.WeightLbs,
+			Volume:      o.VolumeCuft,
+			Pickup:      pickup,
+			Delivery:    delivery,
+			Origin:      o.Origin,
+			Destination: o.Destination,
+			IsHazmat:    o.IsHazmat,
+			ID:          o.ID,
+		}
+	}
+
 	maxMask := 1 << n
 	bestPayout := int64(0)
 	bestMask := 0
 
 	for mask := 1; mask < maxMask; mask++ {
 
-		selectedOrders := getOrderFromMask(mask, orders)
+		selectedOrders := getOrderFromMask(mask, preOrders)
 
 		if utils.AreCompatible(selectedOrders, log) && utils.ValidateCapacity(truck, selectedOrders) {
 			payout := calculatePayout(selectedOrders)
@@ -58,7 +90,7 @@ func optimize(truck model.Truck, orders []model.Order, log *zap.Logger) model.Re
 		}
 	}
 
-	selectedOrders := getOrderFromMask(bestMask, orders)
+	selectedOrders := getOrderFromMask(bestMask, preOrders)
 	totalWeight, totalVolume, totalPayout := calculateTotalStats(selectedOrders)
 
 	selectedOrdersIDs := make([]string, len(selectedOrders))
@@ -79,9 +111,9 @@ func optimize(truck model.Truck, orders []model.Order, log *zap.Logger) model.Re
 	}
 }
 
-func getOrderFromMask(mask int, orders []model.Order) []model.Order {
+func getOrderFromMask(mask int, orders []model.PreOptimizedOrder) []model.PreOptimizedOrder {
 
-	var selectedOrders []model.Order
+	var selectedOrders []model.PreOptimizedOrder
 	for i := 0; i < len(orders); i++ {
 		if mask&(1<<i) != 0 {
 			selectedOrders = append(selectedOrders, orders[i])
@@ -91,25 +123,25 @@ func getOrderFromMask(mask int, orders []model.Order) []model.Order {
 	return selectedOrders
 }
 
-func calculatePayout(orders []model.Order) int64 {
+func calculatePayout(orders []model.PreOptimizedOrder) int64 {
 
 	var totalPayout int64
 	for _, order := range orders {
-		totalPayout += order.PayoutCents
+		totalPayout += order.Payout
 	}
 
 	return totalPayout
 }
 
-func calculateTotalStats(orders []model.Order) (int64, int64, int64) {
+func calculateTotalStats(orders []model.PreOptimizedOrder) (int64, int64, int64) {
 	var totalWeight int64
 	var totalVolume int64
 	var totalPayout int64
 
 	for _, order := range orders {
-		totalWeight += order.WeightLbs
-		totalVolume += order.VolumeCuft
-		totalPayout += order.PayoutCents
+		totalWeight += order.Weight
+		totalVolume += order.Volume
+		totalPayout += order.Payout
 	}
 
 	return totalWeight, totalVolume, totalPayout

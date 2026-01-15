@@ -2,7 +2,6 @@ package utils
 
 import (
 	"os"
-	"sort"
 	"strconv"
 	"teleport-it/internal/model"
 
@@ -14,7 +13,8 @@ import (
 type orderWindow struct {
 	pickup   time.Time
 	delivery time.Time
-	orderIdx int
+	// orderIdx int
+	orderID string
 }
 
 type ValidationError struct {
@@ -35,7 +35,7 @@ func GetMaxPayloadSize(log *zap.Logger) int64 {
 	return int64(sizeMb * 1024 * 1024)
 }
 
-func AreCompatible(order []model.Order, log *zap.Logger) bool {
+func AreCompatible(order []model.PreOptimizedOrder, log *zap.Logger) bool {
 
 	if len(order) == 0 {
 		return false
@@ -57,10 +57,10 @@ func AreCompatible(order []model.Order, log *zap.Logger) bool {
 
 	}
 
-	return !hasTimeConflict(order, log)
+	return !HasTimeConflict(order, log)
 }
 
-func hasTimeConflict(orders []model.Order, log *zap.Logger) bool {
+func HasTimeConflict(orders []model.PreOptimizedOrder, log *zap.Logger) bool {
 
 	if len(orders) <= 1 {
 		return false
@@ -68,56 +68,51 @@ func hasTimeConflict(orders []model.Order, log *zap.Logger) bool {
 
 	windows := make([]orderWindow, 0, len(orders))
 
-	// for idx, order := range orders {
+	for _, order := range orders {
 
-	// 	pickupDate, err1 := time.Parse("2006-01-02", order.PickupDate)
-	// 	deliveryDate, err2 := time.Parse("2006-01-02", order.DeliveryDate)
+		if order.Pickup.After(order.Delivery) {
+			log.Debug("Order pickup date is after delivery date", zap.String("order_id", order.ID), zap.Time("pickup_date", order.Pickup), zap.Time("delivery_date", order.Delivery))
+			return true
+		}
 
-	// 	if err1 != nil || err2 != nil {
-	// 		log.Error("Invalid date format", zap.Error(err1), zap.Error(err2))
-	// 		return true
-	// 	}
+		windows = append(windows, orderWindow{
+			pickup:   order.Pickup,
+			delivery: order.Delivery,
+			orderID:  order.ID,
+		})
+	}
 
-	// 	if pickupDate.After(deliveryDate) {
-	// 		log.Debug("Order pickup date is after delivery date", zap.String("order_id", order.ID), zap.String("pickup_date", order.PickupDate), zap.String("delivery_date", order.DeliveryDate))
-	// 		return true
-	// 	}
-
-	// 	windows = append(windows, orderWindow{
-	// 		pickup:   pickupDate,
-	// 		delivery: deliveryDate,
-	// 		orderIdx: idx,
-	// 	})
-	// }
-
-	sort.Slice(windows, func(i, j int) bool {
-		return windows[i].pickup.Before(windows[j].pickup)
-	})
+	latestPickup := windows[0].pickup
+	earliestDelivery := windows[0].delivery
 
 	for i := 1; i < len(windows); i++ {
 
-		perv := windows[i-1]
-		current := windows[i]
-
-		if current.pickup.Before(perv.delivery) || current.pickup.Equal(perv.delivery) {
-			conflictOrder := orders[current.orderIdx]
-			log.Info("Time conflict detected", zap.String("order_id", conflictOrder.ID), zap.String("pickup_date", conflictOrder.PickupDate), zap.String("delivery_date", conflictOrder.DeliveryDate))
-			return true
+		if windows[i].pickup.After(latestPickup) {
+			latestPickup = windows[i].pickup
 		}
+		if windows[i].delivery.Before(earliestDelivery) {
+			earliestDelivery = windows[i].delivery
+		}
+	}
+
+	if latestPickup.After(earliestDelivery) {
+		log.Info("Orders cannot be done in one trip, no overlapping window",
+			zap.Time("latest_pickup", latestPickup), zap.Time("earliest_delivery", earliestDelivery))
+		return true
 	}
 
 	return false
 
 }
 
-func ValidateCapacity(truck model.Truck, orders []model.Order) bool {
+func ValidateCapacity(truck model.Truck, orders []model.PreOptimizedOrder) bool {
 
 	var totalWeight int64
 	var totalVolume int64
 
 	for _, order := range orders {
-		totalWeight += order.WeightLbs
-		totalVolume += order.VolumeCuft
+		totalWeight += order.Weight
+		totalVolume += order.Volume
 
 		if totalWeight > truck.MaxWeightLbs || totalVolume > truck.MaxVolumeCuft {
 			return false

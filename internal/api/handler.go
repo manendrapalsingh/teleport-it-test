@@ -35,7 +35,7 @@ func OptimizerHandler(w http.ResponseWriter, r *http.Request, log *zap.Logger, m
 		return
 	}
 
-	response := optimizer.GetOptimizedOrders(request.Truck, request.Orders, log)
+	response := optimizer.TestOptimizeOrders(request.Truck, request.Orders, log)
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)

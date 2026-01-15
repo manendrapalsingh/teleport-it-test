@@ -6,9 +6,11 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
+	"github.com/joho/godotenv"
 	"go.uber.org/zap"
 
 	"teleport-it/internal/api"
@@ -18,6 +20,12 @@ import (
 )
 
 func main() {
+
+	evnPath := filepath.Join("..", "..", ".env")
+
+	if err := godotenv.Load(evnPath); err != nil {
+		log.Fatalf("Failed to load .env file: %v", err)
+	}
 
 	if err := logger.Init(); err != nil {
 		log.Fatalf("Failed to create logger: %v", err)
