@@ -21,10 +21,21 @@ import (
 
 func main() {
 
-	evnPath := filepath.Join("..", "..", ".env")
+	envPaths := []string{
+		".env",
+		filepath.Join("..", ".env"),
+		filepath.Join("..", "..", ".env"),
+	}
 
-	if err := godotenv.Load(evnPath); err != nil {
-		log.Fatalf("Failed to load .env file: %v", err)
+	envLoaded := false
+	for _, envPath := range envPaths {
+		if err := godotenv.Load(envPath); err == nil {
+			envLoaded = true
+			break
+		}
+	}
+
+	if !envLoaded {
 	}
 
 	if err := logger.Init(); err != nil {
